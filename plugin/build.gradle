@@ -17,7 +17,7 @@ repositories {
 }
 
 dependencies {
-    implementation "com.amazonaws:aws-java-sdk-ecr:1.12.773"
+    implementation "software.amazon.awssdk:ecr:2.29.52"
 
     testImplementation 'org.spockframework:spock-core:2.3-groovy-3.0'
     testImplementation gradleTestKit()
