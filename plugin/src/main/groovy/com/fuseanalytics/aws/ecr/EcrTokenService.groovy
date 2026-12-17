@@ -1,10 +1,11 @@
 package com.fuseanalytics.aws.ecr
 
-import com.amazonaws.services.ecr.*
-import com.amazonaws.services.ecr.model.*
+import software.amazon.awssdk.services.ecr.EcrClient
+import software.amazon.awssdk.services.ecr.model.*
 
 import groovy.json.*
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.OffsetDateTime
 
 public class EcrTokenService {
 
@@ -17,13 +18,19 @@ public class EcrTokenService {
 
     private List<AuthorizationData> cacheTokens(File tokenFile, List<AuthorizationData> tokens) {
         tokenFile.withWriter { Writer writer ->
-            writer.write( JsonOutput.toJson( tokens ) )
+            writer.write(JsonOutput.toJson(tokens.collect { AuthorizationData token ->
+                [
+                        authorizationToken: token.authorizationToken(),
+                        expiresAt         : token.expiresAt()?.toString(),
+                        proxyEndpoint     : token.proxyEndpoint()
+                ]
+            }))
         }
         return tokens
     }
 
     private EcrToken decodeToken( AuthorizationData data ) {
-        String token = data.getAuthorizationToken()
+        String token = data.authorizationToken()
         String[] tokenArr = new String( token.decodeBase64(), "UTF-8").split(":")
         return new EcrToken( tokenArr[0], tokenArr[1] )
     }
@@ -32,17 +39,25 @@ public class EcrTokenService {
         File cachedToken = new File(awsDir, "cache-token.json")
         if( cachedToken.exists() ) {
             def json = new JsonSlurper().parseText( cachedToken.text )
-            json.each { Map j -> j.expiresAt = new SimpleDateFormat("yyyy-MM-dd'T'hh:mm:ssZ").parse(j.expiresAt as String) }
-            List<AuthorizationData> tokens = json.collect { Map tokenJson -> new AuthorizationData(tokenJson) }
+            List<AuthorizationData> tokens = json.collect { Map tokenJson ->
+                AuthorizationData.builder()
+                        .authorizationToken(tokenJson.authorizationToken as String)
+                        .expiresAt(
+                                OffsetDateTime.parse(tokenJson.expiresAt as String,
+                                "yyyy-MM-dd'T'HH:mm:ssxxxx").toInstant()
+                        )
+                        .proxyEndpoint(tokenJson.proxyEndpoint as String)
+                        .build()
+            }
             AuthorizationData token = tokens.find { AuthorizationData t ->
-                if( System.currentTimeMillis() < t.expiresAt.time ) return true
+                if (Instant.now().isBefore(t.expiresAt())) return true
                 return false
             }
-            if( token ) return decodeToken(token)
+            if (token) return decodeToken(token)
         }
-        AmazonECR ecr = AmazonECRClient.builder().standard().build()
-        GetAuthorizationTokenResult res = ecr.getAuthorizationToken( new GetAuthorizationTokenRequest() )
-        List<EcrToken> tokens = cacheTokens(cachedToken, res.getAuthorizationData())
+        EcrClient ecr = EcrClient.builder().build()
+        GetAuthorizationTokenResponse res = ecr.getAuthorizationToken(GetAuthorizationTokenRequest.builder().build())
+        List<EcrToken> tokens = cacheTokens(cachedToken, res.authorizationData())
                 .collect { AuthorizationData data -> decodeToken(data) }
         return tokens.first()
     }
