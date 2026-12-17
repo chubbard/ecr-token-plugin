@@ -40,12 +40,10 @@ public class EcrTokenService {
         if( cachedToken.exists() ) {
             def json = new JsonSlurper().parseText( cachedToken.text )
             List<AuthorizationData> tokens = json.collect { Map tokenJson ->
+                Instant expiration = parseExpiration( tokenJson.expiresAt as String)
                 AuthorizationData.builder()
                         .authorizationToken(tokenJson.authorizationToken as String)
-                        .expiresAt(
-                                OffsetDateTime.parse(tokenJson.expiresAt as String,
-                                "yyyy-MM-dd'T'HH:mm:ssxxxx").toInstant()
-                        )
+                        .expiresAt(expiration)
                         .proxyEndpoint(tokenJson.proxyEndpoint as String)
                         .build()
             }
@@ -60,5 +58,13 @@ public class EcrTokenService {
         List<EcrToken> tokens = cacheTokens(cachedToken, res.authorizationData())
                 .collect { AuthorizationData data -> decodeToken(data) }
         return tokens.first()
+    }
+
+    Instant parseExpiration(String timestamp) {
+        if( timestamp.endsWith("Z") ) {
+            return Instant.parse(timestamp)
+        } else {
+            return OffsetDateTime.parse(timestamp, "yyyy-MM-dd'T'HH:mm:ssxxxx").toInstant()
+        }
     }
 }
