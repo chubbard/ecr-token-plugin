@@ -10,7 +10,24 @@ plugins {
 //}
 
 group = "com.fuseanalytics"
-version = "1.0.2"
+version = "1.0.3"
+
+// The subproject is named 'plugin', which would otherwise become the published artifactId
+// (com.fuseanalytics:plugin). That coordinate collides with the x509 cert-gen plugin, so pin
+// it to the historical artifactId used through 1.0.1.
+base {
+    archivesName = 'ecr-token-plugin'
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            pluginMaven {
+                artifactId = 'ecr-token-plugin'
+            }
+        }
+    }
+}
 
 repositories {
     mavenCentral()
